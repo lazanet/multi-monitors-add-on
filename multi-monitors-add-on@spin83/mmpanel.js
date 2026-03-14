@@ -14,10 +14,15 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with this program; if not, visit https://www.gnu.org/licenses/.
 */
+import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
+import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as CtrlAltTab from 'resource:///org/gnome/shell/ui/ctrlAltTab.js';
 import * as Panel from 'resource:///org/gnome/shell/ui/panel.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
+import { gettext as _ } from 'resource:///org/gnome/shell/extensions/extension.js';
 
 function getMainIndicators() {
 	let ret = {}
@@ -33,12 +38,49 @@ function getMainIndicators() {
 export var MultiMonitorsPanel = (() => {
 	let MultiMonitorsPanel = class MultiMonitorsPanel extends Panel.Panel {
 		_init(monitorIndex, mmPanelBox) {
-			super._init();
-			Main.layoutManager.panelBox.remove_child(this);
+			St.Widget.prototype._init.call(this, {
+				name: 'panel',
+				reactive: true,
+			});
+
+			this.set_offscreen_redirect(Clutter.OffscreenRedirect.ALWAYS);
+
+			this._sessionStyle = null;
+			this._sessionUpdatedId = null;
+			this._workareasChangedId = null;
+			this._isDestroying = false;
+
+			this.statusArea = {};
+			this.menuManager = new PopupMenu.PopupMenuManager(this);
+
+			this._leftBox = new St.BoxLayout({ name: 'panelLeft' });
+			this.add_child(this._leftBox);
+			this._centerBox = new St.BoxLayout({ name: 'panelCenter' });
+			this.add_child(this._centerBox);
+			this._rightBox = new St.BoxLayout({ name: 'panelRight' });
+			this.add_child(this._rightBox);
+
+			this.connect('button-press-event', this._onButtonPress.bind(this));
+			this.connect('touch-event', this._onTouchEvent.bind(this));
+			this.connect('destroy', this._onDestroy.bind(this));
+
+			Main.overview.connectObject('showing',
+				() => this.add_style_pseudo_class('overview'),
+				this);
+			Main.overview.connectObject('hiding',
+				() => this.remove_style_pseudo_class('overview'),
+				this);
+
 			mmPanelBox.panelBox.add_child(this);
 			this.monitorIndex = monitorIndex;
-			this.connect('destroy', this._onDestroy.bind(this));
-			// this._syncIndicators()
+
+			Main.ctrlAltTabManager.addGroup(this,
+				_('Top Bar'), 'shell-focus-top-bar-symbolic',
+				{ sortGroup: CtrlAltTab.SortGroup.TOP });
+
+			this._sessionUpdatedId = Main.sessionMode.connect('updated', this._updatePanel.bind(this));
+			this._workareasChangedId = global.display.connect('workareas-changed', () => this.queue_relayout());
+			this._updatePanel();
 		}
 
 		_syncIndicators() {
@@ -53,6 +95,35 @@ export var MultiMonitorsPanel = (() => {
 		}
 
 		_onDestroy() {
+			if (this._isDestroying)
+				return;
+
+			this._isDestroying = true;
+
+			Main.overview.disconnectObject(this);
+
+			if (this._sessionUpdatedId) {
+				Main.sessionMode.disconnect(this._sessionUpdatedId);
+				this._sessionUpdatedId = null;
+			}
+
+			if (this._workareasChangedId) {
+				global.display.disconnect(this._workareasChangedId);
+				this._workareasChangedId = null;
+			}
+
+			for (let indicator of Object.values(this.statusArea)) {
+				try {
+					if (indicator.menu)
+						this.menuManager.removeMenu(indicator.menu);
+					indicator.destroy();
+				} catch (e) {
+					console.error(e);
+				}
+			}
+			this.statusArea = {};
+			this.menuManager = null;
+
 			Main.ctrlAltTabManager.removeGroup(this);
 		}
 

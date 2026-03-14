@@ -109,7 +109,7 @@ export var MultiMonitorsLayoutManager = class MultiMonitorsLayoutManager {
 		this._disableIndicatorMirroring();
 
 		if (this._changedEnableHotCornersId) {
-			global.settings.disconnect(this._changedEnableHotCornersId);
+			this._desktopSettings.disconnect(this._changedEnableHotCornersId);
 			this._changedEnableHotCornersId = null;
 		}
 
@@ -178,9 +178,13 @@ export var MultiMonitorsLayoutManager = class MultiMonitorsLayoutManager {
 	}
 
 	_popPanel() {
-		mmPanel.pop();
+		let panel = mmPanel.pop();
+		if (panel)
+			panel.destroy();
+
 		let mmPanelBox = this.mmPanelBox.pop();
-		mmPanelBox.destroy();
+		if (mmPanelBox)
+			mmPanelBox.destroy();
 	}
 
 	_enableIndicatorMirroring() {

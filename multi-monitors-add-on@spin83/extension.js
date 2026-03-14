@@ -57,7 +57,7 @@ export default class MultiMonitorsAddOn extends Extension {
         console.log(`Enabling ${this.metadata.name}`)
 
         if (Main.panel.statusArea.MultiMonitorsAddOn)
-            disable();
+            this.disable();
 
         this._toggleIndicatorId = this._settings.connect('changed::' + SHOW_INDICATOR_ID, this._toggleIndicator.bind(this));
         this._toggleIndicator();
