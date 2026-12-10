@@ -109,7 +109,10 @@ export var MultiMonitorsLayoutManager = class MultiMonitorsLayoutManager {
 		this._disableIndicatorMirroring();
 
 		if (this._changedEnableHotCornersId) {
-			global.settings.disconnect(this._changedEnableHotCornersId);
+			// Connected on _desktopSettings in showPanel(). global.settings is
+			// a different object, so disconnecting there raised a critical and
+			// left the handler in place.
+			this._desktopSettings.disconnect(this._changedEnableHotCornersId);
 			this._changedEnableHotCornersId = null;
 		}
 
@@ -178,9 +181,16 @@ export var MultiMonitorsLayoutManager = class MultiMonitorsLayoutManager {
 	}
 
 	_popPanel() {
-		mmPanel.pop();
-		let mmPanelBox = this.mmPanelBox.pop();
-		mmPanelBox.destroy();
+		let panel = mmPanel.pop();
+		try {
+			// Disconnect leaked handlers while the actor tree is still alive.
+			// panelBox.destroy() below is what actually disposes the panel.
+			if (panel)
+				panel._mmTeardown();
+		} finally {
+			let mmPanelBox = this.mmPanelBox.pop();
+			mmPanelBox.destroy();
+		}
 	}
 
 	_enableIndicatorMirroring() {
